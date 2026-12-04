@@ -12,39 +12,89 @@
     height: 100%;
     margin: 0;
     padding: 0;
-    background-color: #03060f;
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background-color: #000000;
+    color: #ffffff;
+    font-family: "M PLUS 1", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 }
 
-.font-mono-num {
-  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+.tabular-num {
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom sleek scrollbar for floating observatory panels */
-.obs-scroll::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
-}
-.obs-scroll::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.35);
-}
-.obs-scroll::-webkit-scrollbar-thumb {
-  background: rgba(56, 189, 248, 0.35);
-  border-radius: 9999px;
-}
-.obs-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(56, 189, 248, 0.6);
+/* Moonshot-inspired pure obsidian floating surface */
+.ms-surface {
+  background: rgba(10, 10, 12, 0.86);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
-/* Glass panel subtle cyan observatory edge */
-.glass-panel {
-  background: rgba(6, 11, 25, 0.78);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(148, 163, 184, 0.16);
-  box-shadow:
-    0 12px 40px rgba(0, 0, 0, 0.55),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+/* Ghost pill CTA — hairline only, zero neon glow */
+.ms-pill {
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: rgba(255, 255, 255, 0.88);
+  transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease;
+}
+
+.ms-pill:hover {
+  border-color: rgba(255, 255, 255, 0.52);
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+}
+
+.ms-pill-active {
+  border-color: rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+/* Subtle feather scrims so unboxed typography stays legible over dense starfields */
+.scrim-left {
+  background: radial-gradient(
+    ellipse 85% 78% at 0% 50%,
+    rgba(0, 0, 0, 0.92) 0%,
+    rgba(0, 0, 0, 0.68) 52%,
+    rgba(0, 0, 0, 0) 100%
+  );
+}
+
+.scrim-top {
+  background: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.82) 0%,
+    rgba(0, 0, 0, 0.35) 60%,
+    rgba(0, 0, 0, 0) 100%
+  );
+}
+
+.scrim-bottom {
+  background: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.88) 0%,
+    rgba(0, 0, 0, 0.45) 55%,
+    rgba(0, 0, 0, 0) 100%
+  );
+}
+
+/* Minimal monochrome scrollbar */
+.ms-scroll::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+.ms-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.ms-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 9999px;
+}
+.ms-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.32);
 }

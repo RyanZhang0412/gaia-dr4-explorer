@@ -21,7 +21,9 @@ export function App() {
   const [layerMode, setLayerMode] = useState<LayerMode>('all');
   const [autoRotate, setAutoRotate] = useState<boolean>(true);
   const [showGrid, setShowGrid] = useState<boolean>(true);
-  const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
+
+  const [storageOpen, setStorageOpen] = useState<boolean>(false);
+  const [storageFocusId, setStorageFocusId] = useState<string | null>(null);
 
   const [meta, setMeta] = useState<DatasetMeta | null>(null);
   const [featuredStars, setFeaturedStars] = useState<FeaturedStar[]>([]);
@@ -29,7 +31,6 @@ export function App() {
   const [loading, setLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Initialize Three.js scene and fetch binary DR4 datasets
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
@@ -124,6 +125,11 @@ export function App() {
     sceneRef.current?.resetCamera();
   }, []);
 
+  const handleOpenStorage = useCallback((focusId?: string) => {
+    setStorageFocusId(focusId ?? null);
+    setStorageOpen(true);
+  }, []);
+
   const handleFlyToFeatured = useCallback((f: FeaturedStar) => {
     setViewMode('galaxy');
     setAutoRotate(false);
@@ -139,36 +145,33 @@ export function App() {
   }, []);
 
   return (
-    <div className="relative w-full h-full overflow-hidden bg-[#03060f]">
-      {/* Full-viewport 3D WebGL Canvas */}
+    <div className="relative w-full h-full overflow-hidden bg-black">
+      {/* Full-bleed Pure Black 3D WebGL Cosmos */}
       <div
         ref={mountRef}
         className="w-full h-full cursor-grab active:cursor-grabbing"
       />
 
-      {/* Loading / Error Overlay */}
+      {/* Minimalist Loading Screen */}
       {loading && (
-        <div className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-[#03060f]/90 backdrop-blur-sm">
-          <div className="w-10 h-10 rounded-full border-2 border-sky-400/30 border-t-sky-400 animate-spin" />
-          <p className="mt-3 text-sm text-sky-200 font-medium">
-            正在载入 Gaia DR4 真实三维星表与小行星轨道...
-          </p>
-          <p className="mt-1 text-xs text-slate-400 font-mono-num">
-            Float32 WebGL Buffer · ESA gaiadr4.gaia_source
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black">
+          <div className="w-7 h-7 rounded-full border border-white/15 border-t-white animate-spin" />
+          <p className="mt-4 text-[13px] font-light tracking-[0.04em] text-white/65">
+            正在载入 Gaia DR4 三维星表
           </p>
         </div>
       )}
 
       {errorMsg && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#03060f]/95 p-6">
-          <div className="glass-panel rounded-2xl p-6 max-w-md text-center space-y-2">
-            <h2 className="text-base font-bold text-rose-400">数据加载失败</h2>
-            <p className="text-xs text-slate-300">{errorMsg}</p>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/95 p-6">
+          <div className="ms-surface rounded-[20px] p-6 max-w-md text-center space-y-2">
+            <h2 className="text-sm font-medium text-white">数据加载失败</h2>
+            <p className="text-xs text-white/55">{errorMsg}</p>
           </div>
         </div>
       )}
 
-      {/* Top HUD & Left Control Sidebar */}
+      {/* Unboxed Editorial Navigation, Showcase Column & Bottom Metric Strip */}
       <HudOverlay
         release={release}
         onReleaseChange={handleReleaseChange}
@@ -181,14 +184,15 @@ export function App() {
         showGrid={showGrid}
         onToggleGrid={handleToggleGrid}
         onResetCamera={handleResetCamera}
+        onOpenStorage={handleOpenStorage}
         meta={meta}
         featuredStars={featuredStars}
         onFlyToFeatured={handleFlyToFeatured}
       />
 
-      {/* Right Floating Single-Star Inspector */}
+      {/* Right Floating Single-Star Inspector (only shown on click) */}
       {selectedStar && viewMode === 'galaxy' && (
-        <div className="pointer-events-none fixed top-[116px] sm:top-[68px] right-3 z-20">
+        <div className="pointer-events-none fixed top-[84px] right-6 sm:right-10 lg:right-14 z-20">
           <StarInspector
             star={selectedStar}
             release={release}
@@ -197,21 +201,13 @@ export function App() {
         </div>
       )}
 
-      {/* Subtle Interaction Hint when no star is selected */}
-      {!selectedStar && !drawerOpen && !loading && (
-        <div className="pointer-events-none hidden md:flex fixed top-[70px] right-4 z-10 items-center gap-2 px-3 py-1.5 rounded-full bg-slate-950/65 border border-slate-800/80 text-[11px] text-slate-400">
-          <span>左键拖拽旋转 · 滚轮缩放 · 点击任意恒星查看 DR3/DR4 历元解剖</span>
-        </div>
-      )}
-
-      {/* Bottom Collapsible 400 TB Storage Breakdown & Scale Converter */}
-      <div className={`pointer-events-none fixed bottom-3 left-3 right-3 ${drawerOpen ? 'z-30' : 'z-20'}`}>
-        <StorageDrawer
-          release={release}
-          open={drawerOpen}
-          onToggle={() => setDrawerOpen((o) => !o)}
-        />
-      </div>
+      {/* On-Demand 400 TB Architectural Breakdown & Scale Converter Sheet */}
+      <StorageDrawer
+        release={release}
+        open={storageOpen}
+        initialFocusId={storageFocusId}
+        onClose={() => setStorageOpen(false)}
+      />
     </div>
   );
 }

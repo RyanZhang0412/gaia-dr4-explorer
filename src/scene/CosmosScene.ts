@@ -84,13 +84,13 @@ export class CosmosScene {
     this.onStarSelect = onStarSelect;
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#03060f');
+    this.scene.background = new THREE.Color('#000000');
 
     const w = Math.max(container.clientWidth, 1);
     const h = Math.max(container.clientHeight, 1);
 
-    this.camera = new THREE.PerspectiveCamera(52, w / h, 0.2, 2200);
-    this.camera.position.set(0, 44, 128);
+    this.camera = new THREE.PerspectiveCamera(48, w / h, 0.2, 2200);
+    this.camera.position.set(16, 42, 126);
 
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
@@ -119,10 +119,10 @@ export class CosmosScene {
     this.buildGalacticGuides();
     this.buildSolarGuides();
 
-    // Sleek precision observatory targeting reticle around selected star
-    const reticleGeo = new THREE.RingGeometry(0.9, 1.02, 64);
+    // Sleek achromatic optical targeting reticle around selected star
+    const reticleGeo = new THREE.RingGeometry(0.92, 1.0, 64);
     const reticleMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
+      color: 0xffffff,
       side: THREE.DoubleSide,
       transparent: true,
       opacity: 0.85,
@@ -155,19 +155,18 @@ export class CosmosScene {
   }
 
   private buildGalacticGuides(): void {
-    // Distance reference rings in light-years converted to parsecs -> visual radius
+    // Ultra-delicate monochrome optical distance rings
     const ringSpec = [
-      { ly: 50, color: 0x38bdf8, opacity: 0.2 },
-      { ly: 250, color: 0x38bdf8, opacity: 0.16 },
-      { ly: 1000, color: 0x6366f1, opacity: 0.14 },
-      { ly: 5000, color: 0x6366f1, opacity: 0.11 },
+      { ly: 50, color: 0xffffff, opacity: 0.11 },
+      { ly: 250, color: 0xffffff, opacity: 0.085 },
+      { ly: 1000, color: 0xffffff, opacity: 0.065 },
+      { ly: 5000, color: 0xffffff, opacity: 0.045 },
     ];
     for (const r of ringSpec) {
       const pc = r.ly / PC_TO_LY;
       this.gridGroup.add(this.createCircleLine(pcToSceneRadius(pc), r.color, r.opacity));
     }
 
-    // Subtle Galactic Center & Anti-center axis lines
     const maxR = pcToSceneRadius(5000 / PC_TO_LY);
     const axisGeo = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(-maxR, 0, 0),
@@ -176,44 +175,54 @@ export class CosmosScene {
       new THREE.Vector3(0, 0, maxR),
     ]);
     const axisMat = new THREE.LineBasicMaterial({
-      color: 0x38bdf8,
+      color: 0xffffff,
       transparent: true,
-      opacity: 0.08,
+      opacity: 0.045,
       depthWrite: false,
     });
     this.gridGroup.add(new THREE.LineSegments(axisGeo, axisMat));
 
-    // Sun origin glow dot
-    const sunGeo = new THREE.SphereGeometry(0.42, 16, 16);
-    const sunMat = new THREE.MeshBasicMaterial({ color: 0xfde047 });
+    // Minimal optical Sun origin pinpoint
+    const sunGeo = new THREE.SphereGeometry(0.32, 16, 16);
+    const sunMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const sunDot = new THREE.Mesh(sunGeo, sunMat);
     this.gridGroup.add(sunDot);
   }
 
   private buildSolarGuides(): void {
-    // Glowing Sun at center
-    const sunGeo = new THREE.SphereGeometry(1.45, 24, 24);
-    const sunMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-    this.solarGroup.add(new THREE.Mesh(sunGeo, sunMat));
+    // Moonshot-inspired solar coronagraph eclipse motif: dark occulted disc + luminous white corona ring
+    const occGeo = new THREE.SphereGeometry(1.15, 28, 28);
+    const occMat = new THREE.MeshBasicMaterial({ color: 0x050507 });
+    this.solarGroup.add(new THREE.Mesh(occGeo, occMat));
 
-    const haloGeo = new THREE.SphereGeometry(2.8, 24, 24);
-    const haloMat = new THREE.MeshBasicMaterial({
-      color: 0xf59e0b,
+    const coronaGeo = new THREE.SphereGeometry(1.42, 28, 28);
+    const coronaMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
       transparent: true,
-      opacity: 0.25,
+      opacity: 0.42,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.solarGroup.add(new THREE.Mesh(coronaGeo, coronaMat));
+
+    const haloGeo = new THREE.SphereGeometry(2.65, 24, 24);
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: 0xd4d4d8,
+      transparent: true,
+      opacity: 0.14,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     this.solarGroup.add(new THREE.Mesh(haloGeo, haloMat));
 
-    // Planet reference orbits
+    // Hairline monochrome planet orbits with subtle cobalt-white Earth ring (1 AU)
     const planets = [
-      { au: 0.39, color: 0x94a3b8, opacity: 0.22 }, // Mercury
-      { au: 0.72, color: 0xfcd34d, opacity: 0.22 }, // Venus
-      { au: 1.0, color: 0x38bdf8, opacity: 0.5 },   // Earth
-      { au: 1.52, color: 0xfb7185, opacity: 0.32 }, // Mars
-      { au: 5.2, color: 0xf59e0b, opacity: 0.34 },  // Jupiter
-      { au: 9.54, color: 0xe2e8f0, opacity: 0.22 }, // Saturn
+      { au: 0.39, color: 0xffffff, opacity: 0.1 },  // Mercury
+      { au: 0.72, color: 0xffffff, opacity: 0.12 }, // Venus
+      { au: 1.0, color: 0x60a5fa, opacity: 0.42 },  // Earth (single quiet cobalt accent)
+      { au: 1.52, color: 0xffffff, opacity: 0.16 }, // Mars
+      { au: 5.2, color: 0xffffff, opacity: 0.18 },  // Jupiter
+      { au: 9.54, color: 0xffffff, opacity: 0.1 },  // Saturn
     ];
     for (const p of planets) {
       this.solarGroup.add(this.createCircleLine(auToSceneRadius(p.au), p.color, p.opacity));

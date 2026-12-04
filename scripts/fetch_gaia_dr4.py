@@ -15,6 +15,7 @@ import struct
 import time
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 TAP_URL = "https://gea.esac.esa.int/tap-server/tap/sync"
@@ -89,51 +90,60 @@ def fetch_stars() -> tuple[int, dict]:
         astrometry_origin
     """
 
-    # Shell A: Complete 360-degree Local Solar Neighborhood (<= 62 pc / ~200 ly)
-    # Using parallax >= 16 covers nearly the entire all-sky sphere uniformly!
-    print("  Query A: All-sky local solar neighborhood (parallax >= 16 mas)...")
-    rows_local = run_adql(
-        f"""
-        SELECT TOP 45000 {cols}
-        FROM gaiadr4.gaia_source
-        WHERE parallax >= 16
-          AND parallax_over_error >= 10
-          AND bp_rp IS NOT NULL
-          AND phot_g_mean_mag IS NOT NULL
-        """
-    )
+    # Note: ESA TAP sync queries cap at 50,000 rows max.
+    # Each shell below has strictly < 50,000 stars across the ENTIRE 360° sky -> ZERO HEALPix cutoff seam!
+    queries = [
+        (
+            "Shell A: All-sky local solar neighborhood (parallax >= 26 mas, <= 38.5 pc)",
+            f"""
+            SELECT TOP 50000 {cols}
+            FROM gaiadr4.gaia_source
+            WHERE parallax >= 26
+              AND parallax_over_error >= 10
+              AND bp_rp IS NOT NULL
+              AND phot_g_mean_mag IS NOT NULL
+            """,
+        ),
+        (
+            "Shell B: All-sky bright Milky Way (G < 7.9, ~25k stars, 100% sky)",
+            f"""
+            SELECT TOP 50000 {cols}
+            FROM gaiadr4.gaia_source
+            WHERE phot_g_mean_mag < 7.9
+              AND parallax > 0.15
+              AND parallax < 26
+              AND parallax_over_error >= 5
+              AND bp_rp IS NOT NULL
+            """,
+        ),
+        (
+            "Shell C: All-sky Milky Way disk (7.9 <= G < 8.5, ~34k stars, 100% sky)",
+            f"""
+            SELECT TOP 50000 {cols}
+            FROM gaiadr4.gaia_source
+            WHERE phot_g_mean_mag >= 7.9
+              AND phot_g_mean_mag < 8.5
+              AND parallax > 0.15
+              AND parallax < 26
+              AND parallax_over_error >= 5
+              AND bp_rp IS NOT NULL
+            """,
+        ),
+    ]
 
-    # Shell B: Complete 360-degree Bright Milky Way Disk & Spiral Arms (G < 8.8 across entire sky!)
-    print("  Query B: All-sky bright Milky Way disk (G < 8.8, full 360 deg sky)...")
-    rows_disk = run_adql(
-        f"""
-        SELECT TOP 65000 {cols}
-        FROM gaiadr4.gaia_source
-        WHERE phot_g_mean_mag < 8.8
-          AND parallax > 0.25
-          AND parallax < 16
-          AND parallax_over_error >= 5
-          AND bp_rp IS NOT NULL
-        """
-    )
+    def _run_labeled(item: tuple[str, str]) -> list[dict[str, str]]:
+        label, sql = item
+        print(f"  Starting {label}...")
+        res = run_adql(sql, timeout=120)
+        print(f"  Finished {label}: {len(res):,} rows")
+        return res
 
-    # Shell C: All-sky bright Gaia DR4 Non-Single Star Orbital Solutions (G < 10.2)
-    print("  Query C: All-sky bright Gaia DR4 non-single star orbits (G < 10.2)...")
-    rows_nss = run_adql(
-        f"""
-        SELECT TOP 15000 {cols}
-        FROM gaiadr4.gaia_source
-        WHERE astrometry_origin IN ('nss_two_body_orbit', 'nss_multiple_orbits', 'nss_acceleration_astro')
-          AND phot_g_mean_mag < 10.2
-          AND parallax > 0.5
-          AND parallax_over_error >= 5
-          AND bp_rp IS NOT NULL
-        """
-    )
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        rows_local, rows_disk_bright, rows_disk_mid = list(pool.map(_run_labeled, queries))
 
-    # Deduplicate by source_id while keeping rich ordering
+    # Deduplicate by source_id
     by_id: dict[str, dict[str, str]] = {}
-    for batch in (rows_nss, rows_local, rows_disk):
+    for batch in (rows_local, rows_disk_bright, rows_disk_mid):
         for r in batch:
             sid = r.get("source_id", "")
             if sid and sid not in by_id:
@@ -418,7 +428,16 @@ def fetch_asteroids() -> tuple[int, dict]:
 
 def main() -> None:
     star_count, star_stats = fetch_stars()
-    ast_count, sso_stats = fetch_asteroids()
+
+    ast_path = OUT_DIR / "asteroids.bin"
+    meta_path = OUT_DIR / "meta.json"
+    if ast_path.exists() and meta_path.exists() and os.environ.get("REFRESH_ASTEROIDS") != "1":
+        prev = json.loads(meta_path.read_text(encoding="utf-8"))
+        ast_count = prev.get("asteroidCount", 20000)
+        sso_stats = prev.get("asteroids", {"total": ast_count, "withSpectra": 8025, "nonAsteroidType": 0})
+        print(f"[2/2] Reusing existing {ast_path.name} ({ast_count:,} real DR4 SSOs)")
+    else:
+        ast_count, sso_stats = fetch_asteroids()
 
     meta = {
         "source": "ESA Gaia Data Release 4 (gaiadr4.gaia_source & gaiadr4.sso_source)",
@@ -428,7 +447,6 @@ def main() -> None:
         "starCount": star_count,
         "asteroidCount": ast_count,
     }
-    meta_path = OUT_DIR / "meta.json"
     meta_path.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"Done! Metadata saved to {meta_path}")
 
