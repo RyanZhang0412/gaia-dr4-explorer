@@ -1,19 +1,19 @@
 {
   "source": "ESA Gaia Data Release 4 (gaiadr4.gaia_source & gaiadr4.sso_source)",
-  "fetchedAt": "2026-12-04T09:32:29Z",
+  "fetchedAt": "2026-12-04T10:02:56Z",
   "stars": {
-    "total": 98307,
-    "variable": 46759,
-    "possibleVariable": 8687,
-    "nss": 7069,
-    "hasRV": 54482,
-    "bright2D": 55449
+    "total": 100191,
+    "variable": 26057,
+    "possibleVariable": 11856,
+    "nss": 14510,
+    "hasRV": 93193,
+    "bright2D": 100191
   },
   "asteroids": {
     "total": 20000,
     "withSpectra": 7875,
     "nonAsteroidType": 0
   },
-  "starCount": 98307,
+  "starCount": 100191,
   "asteroidCount": 20000
 }

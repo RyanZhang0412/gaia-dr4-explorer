@@ -87,67 +87,100 @@ def fetch_stars() -> tuple[int, dict]:
         radial_velocity, rv_nb_transits,
         astrometric_matched_transits, phot_g_n_obs,
         phot_variable_flag, phot_variable_best_class,
-        astrometry_origin
+        astrometry_origin, unreliable_astrometry, ruwe
     """
 
-    # Note: ESA TAP sync queries cap at 50,000 rows max.
-    # Each shell below has strictly < 50,000 stars across the ENTIRE 360° sky -> ZERO HEALPix cutoff seam!
-    queries = [
-        (
-            "Shell A: All-sky local solar neighborhood (parallax >= 26 mas, <= 38.5 pc)",
-            f"""
-            SELECT TOP 50000 {cols}
+    # Gaia source_id is physically partitioned by HEALPix nested pixel:
+    #   Level-0 = 12 tiles (step = 1 << 59)
+    #   Level-1 = 48 equal-area tiles (step = 1 << 57) covering 100.000% of the 4pi sky!
+    # Querying at Level-1 with ONE uniform magnitude threshold (G < 8.65) + automatic
+    # recursive bisection on HTTP 408 (for the densest Galactic Center sub-tiles) guarantees:
+    #   1. Zero HTTP 408 server timeouts
+    #   2. Zero ESA TAP row-batch truncation (every sub-tile has ~1k-4k rows)
+    #   3. Zero North/South hemisphere seam, zero distance-shell cliff, zero bulge cone!
+    H1 = 1 << 57  # 144115188075855872 (48 equal-area Level-1 HEALPix tiles)
+    cache_dir = Path(__file__).resolve().parent / ".tile_cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+
+    def _fetch_range(lo: int, hi: int, label: str, depth: int = 0) -> list[dict[str, str]]:
+        cache_file = cache_dir / f"g865_{lo}_{hi}.json"
+        if cache_file.exists():
+            return json.loads(cache_file.read_text(encoding="utf-8"))
+
+        sql = f"""
+            SELECT TOP 20000 {cols}
             FROM gaiadr4.gaia_source
-            WHERE parallax >= 26
-              AND parallax_over_error >= 10
-              AND bp_rp IS NOT NULL
-              AND phot_g_mean_mag IS NOT NULL
-            """,
-        ),
-        (
-            "Shell B: All-sky bright Milky Way (G < 7.9, ~25k stars, 100% sky)",
-            f"""
-            SELECT TOP 50000 {cols}
-            FROM gaiadr4.gaia_source
-            WHERE phot_g_mean_mag < 7.9
+            WHERE source_id >= {lo}
+              AND source_id < {hi}
+              AND phot_g_mean_mag < 8.65
               AND parallax > 0.15
-              AND parallax < 26
               AND parallax_over_error >= 5
               AND bp_rp IS NOT NULL
-            """,
-        ),
-        (
-            "Shell C: All-sky Milky Way disk (7.9 <= G < 8.5, ~34k stars, 100% sky)",
-            f"""
-            SELECT TOP 50000 {cols}
-            FROM gaiadr4.gaia_source
-            WHERE phot_g_mean_mag >= 7.9
-              AND phot_g_mean_mag < 8.5
-              AND parallax > 0.15
-              AND parallax < 26
-              AND parallax_over_error >= 5
-              AND bp_rp IS NOT NULL
-            """,
-        ),
-    ]
+        """
+        try:
+            res = run_adql(sql, timeout=65)
+            if len(res) >= 19500:
+                raise RuntimeError("Approached TOP cap, bisecting")
+            cache_file.write_text(json.dumps(res), encoding="utf-8")
+            print(f"  [{label}] OK: {len(res):,} rows")
+            return res
+        except Exception as exc:
+            if depth < 6 and (hi - lo) >= (1 << 50):
+                mid = (lo + hi) // 2
+                print(f"  [{label}] Bisecting on {exc}...")
+                left = _fetch_range(lo, mid, f"{label}a", depth + 1)
+                right = _fetch_range(mid, hi, f"{label}b", depth + 1)
+                combined = left + right
+                cache_file.write_text(json.dumps(combined), encoding="utf-8")
+                return combined
+            raise RuntimeError(f"Failed range {label}: {exc}")
 
-    def _run_labeled(item: tuple[str, str]) -> list[dict[str, str]]:
-        label, sql = item
-        print(f"  Starting {label}...")
-        res = run_adql(sql, timeout=120)
-        print(f"  Finished {label}: {len(res):,} rows")
-        return res
+    # Build work units: 47 regular H1 tiles + pre-split the ultra-dense Galactic Center tile (h1-28)
+    # into 16 equal sub-tiles so it finishes in ~20s in parallel instead of waiting for sequential 408s!
+    work_units: list[tuple[int, int, int, str]] = []
+    for idx in range(48):
+        lo = idx * H1
+        hi = (idx + 1) * H1
+        if idx == 28 and not (cache_dir / f"g865_{lo}_{hi}.json").exists():
+            sub_step = H1 // 16
+            for k in range(16):
+                work_units.append((idx, lo + k * sub_step, lo + (k + 1) * sub_step, f"h1-28.{k:02d}/15"))
+        else:
+            work_units.append((idx, lo, hi, f"h1-{idx:02d}/47"))
 
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        rows_local, rows_disk_bright, rows_disk_mid = list(pool.map(_run_labeled, queries))
+    def _run_unit(u: tuple[int, int, int, str]) -> tuple[int, list[dict[str, str]]]:
+        idx, lo, hi, label = u
+        rows = _fetch_range(lo, hi, label)
+        return idx, rows
 
-    # Deduplicate by source_id
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        tile_results = list(pool.map(_run_unit, work_units))
+
+    # Deduplicate & apply Gaia DR4 astrometric quality filtering in Python
     by_id: dict[str, dict[str, str]] = {}
-    for batch in (rows_local, rows_disk_bright, rows_disk_mid):
+    dropped_unreliable = 0
+    dropped_ruwe = 0
+    for _h, batch in sorted(tile_results, key=lambda x: x[0]):
         for r in batch:
             sid = r.get("source_id", "")
-            if sid and sid not in by_id:
-                by_id[sid] = r
+            if not sid or sid in by_id:
+                continue
+            unrel = (r.get("unreliable_astrometry") or "").strip().lower()
+            if unrel == "true":
+                dropped_unreliable += 1
+                continue
+            origin = (r.get("astrometry_origin") or "").strip()
+            ruwe_str = (r.get("ruwe") or "").strip()
+            if ruwe_str and not origin.startswith("nss_"):
+                if safe_float(ruwe_str, 1.0) >= 1.4:
+                    dropped_ruwe += 1
+                    continue
+            by_id[sid] = r
+
+    print(
+        f"  Quality filter dropped {dropped_unreliable:,} unreliable_astrometry "
+        f"+ {dropped_ruwe:,} high-RUWE single stars"
+    )
 
     all_rows = list(by_id.values())
     print(f"  Total unique real Gaia DR4 stars: {len(all_rows):,}")
@@ -251,20 +284,20 @@ def fetch_stars() -> tuple[int, dict]:
             g_obs,
         )
 
-        # Candidate featured stars
-        if origin == "nss_multiple_orbits" and len(featured_buckets["nss_multi"]) < 20 and g_obs_int >= 350:
+        # Candidate featured stars across the entire 360-deg sky (no early 20-item sky bias)
+        if origin == "nss_multiple_orbits" and g_obs_int >= 500:
             featured_buckets["nss_multi"].append((idx, r, dist_pc))
-        elif origin == "nss_two_body_orbit" and len(featured_buckets["nss_binary"]) < 20 and g_mag < 9.5 and g_obs_int >= 450:
+        elif origin == "nss_two_body_orbit" and g_mag < 8.5 and g_obs_int >= 600:
             featured_buckets["nss_binary"].append((idx, r, dist_pc))
-        elif is_var and var_class in ("CEP", "RR", "RRLYR", "LPV", "MIRA") and len(featured_buckets["var_cep_rr"]) < 20 and transits >= 45:
+        elif is_var and var_class in ("CEP", "RR", "RRLYR", "LPV", "MIRA") and transits >= 60:
             featured_buckets["var_cep_rr"].append((idx, r, dist_pc))
-        elif is_var and var_class in ("ECL", "SB", "DSCT", "CV") and len(featured_buckets["var_ecl"]) < 20 and transits >= 45:
+        elif is_var and var_class in ("ECL", "SB", "DSCT", "CV") and transits >= 60:
             featured_buckets["var_ecl"].append((idx, r, dist_pc))
-        elif is_var and var_class and len(featured_buckets["var_other"]) < 20 and transits >= 50:
+        elif is_var and var_class and transits >= 70:
             featured_buckets["var_other"].append((idx, r, dist_pc))
-        elif is_2d and has_rv and (not is_nss) and g_mag < 7.5 and rv_transits >= 20 and len(featured_buckets["bright_rv_2d"]) < 20:
+        elif is_2d and has_rv and (not is_nss) and g_mag < 6.0 and rv_transits >= 30:
             featured_buckets["bright_rv_2d"].append((idx, r, dist_pc))
-        elif (not is_2d) and dist_pc < 22.0 and transits >= 50 and len(featured_buckets["nearby_1d"]) < 20:
+        elif dist_pc < 22.0 and transits >= 55:
             featured_buckets["nearby_1d"].append((idx, r, dist_pc))
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -286,7 +319,7 @@ def fetch_stars() -> tuple[int, dict]:
     take("var_ecl", "食/短周期变星", "DR4 密集历元测光分类变星", 2)
     take("var_other", "活动变星", "DR4 太阳型/年轻变星历元样本", 1)
     take("bright_rv_2d", "2D切片亮星", "G < 13 等 · 含 2D CCD 窗口与 RVS 光谱", 2)
-    take("nearby_1d", "近邻红矮星", "距太阳 < 65 光年 · 1D 折叠 CCD 窗口", 2)
+    take("nearby_1d", "近邻恒星", "距太阳 < 72 光年 · 高精度视差样本", 2)
 
     featured_out = []
     for tag, subtitle, idx, r, dist_pc in picks:

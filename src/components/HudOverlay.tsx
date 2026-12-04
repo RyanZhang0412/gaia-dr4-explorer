@@ -95,7 +95,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 }) => {
   const [featuredOpen, setFeaturedOpen] = useState(false);
 
-  const renderedStars = meta?.starCount ?? 106_016;
+  const renderedStars = meta?.starCount ?? 100_191;
   const renderedAsteroids = meta?.asteroidCount ?? 20_000;
 
   const visibleSampleCount =
@@ -379,9 +379,9 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 pt-1 text-[12px] text-white/48 tabular-num">
-              <span>反射光谱 {SOLAR_STATS[release].spectra}</span>
-              <span>彗星 {SOLAR_STATS[release].comets}</span>
+              <span>金色 = 含反射光谱 ({SOLAR_STATS[release].spectra})</span>
               <span>蓝环 = 地球 1 AU</span>
+              <span>彗星 {SOLAR_STATS[release].comets}</span>
             </div>
           )}
 

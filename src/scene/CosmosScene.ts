@@ -373,9 +373,9 @@ export class CosmosScene {
     this.targetView = mode;
     if (mode === 'solar') {
       this.reticleMesh.visible = false;
-      this.startCameraTween(new THREE.Vector3(0, 56, 78), new THREE.Vector3(0, 0, 0), 1.15);
+      this.startCameraTween(new THREE.Vector3(10, 52, 74), new THREE.Vector3(0, 0, 0), 1.15);
     } else {
-      this.startCameraTween(new THREE.Vector3(0, 44, 128), new THREE.Vector3(0, 0, 0), 1.15);
+      this.startCameraTween(new THREE.Vector3(16, 42, 126), new THREE.Vector3(0, 0, 0), 1.15);
     }
   }
 
@@ -390,9 +390,9 @@ export class CosmosScene {
   public resetCamera(): void {
     this.reticleMesh.visible = false;
     if (this.targetView === 'solar') {
-      this.startCameraTween(new THREE.Vector3(0, 56, 78), new THREE.Vector3(0, 0, 0), 0.9);
+      this.startCameraTween(new THREE.Vector3(10, 52, 74), new THREE.Vector3(0, 0, 0), 0.9);
     } else {
-      this.startCameraTween(new THREE.Vector3(0, 44, 128), new THREE.Vector3(0, 0, 0), 0.9);
+      this.startCameraTween(new THREE.Vector3(16, 42, 126), new THREE.Vector3(0, 0, 0), 0.9);
     }
   }
 

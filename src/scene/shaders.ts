@@ -152,35 +152,39 @@ export const ASTEROID_VERTEX_SHADER = /* glsl */ `
 
   void main() {
     float hasSpectra = hasBit(aFlags, 1.0);
-    float isComet    = hasBit(aFlags, 2.0);
     float inDr3      = hasBit(aFlags, 4.0);
 
     float visibility = mix(inDr3, 1.0, uDr4Mix);
 
-    float r = max(length(position.xz), 0.35);
-    float omega = 0.2 / pow(r, 1.35);
-    float angle = uTime * omega;
-    float c = cos(angle);
-    float s = sin(angle);
+    // True 3D inclined orbital plane from real Gaia DR4 state vector (r0, v0):
+    // h = r0 x v0 is normal to the true inclined orbital plane (right-handed).
+    // Since h_hat is perpendicular to r0, Rodrigues rotation simplifies cleanly to:
+    //   r(t) = r0 * cos(theta) + (h_hat x r0) * sin(theta)
+    float r0 = max(length(position), 0.25);
+    vec3 hVec = cross(position, aVel);
+    float hLen = length(hVec);
+    vec3 hHat = hLen > 1e-7 ? (hVec / hLen) : vec3(0.0, 1.0, 0.0);
 
-    vec3 orbPos = vec3(
-      position.x * c - position.z * s,
-      position.y,
-      position.x * s + position.z * c
-    );
+    // Kepler's 3rd law angular speed using semi-major axis a = 1 / (2/r - v^2/mu)
+    // Gaussian gravitational constant squared: mu = k^2 = 2.959122e-4 AU^3 / day^2
+    float v2 = dot(aVel, aVel);
+    float invA = max(2.0 / r0 - v2 / 2.959122e-4, 0.025);
+    float semiMajor = clamp(1.0 / invA, 0.35, 45.0);
+    float omega = 0.28 / pow(semiMajor, 1.5);
+    float theta = uTime * omega;
 
+    vec3 orbPos = position * cos(theta) + cross(hHat, position) * sin(theta);
+
+    // Scale AU smoothly into scene units (1 AU = 9.5 units, logarithmic beyond 6 AU)
     float r3 = length(orbPos);
     float visualR = r3 < 6.0 ? r3 * 9.5 : (57.0 + log(1.0 + (r3 - 6.0) * 0.4) * 18.0);
     vec3 scaledPos = r3 > 0.0001 ? orbPos * (visualR / r3) : orbPos;
 
-    // Restrained optical silver / warm champagne (spectra) / pure white
+    // Restrained optical silver / warm champagne (has DR4 reflectance spectrum) / crisp white
     vec3 col = vec3(0.68, 0.70, 0.76);
     float size = 1.5;
-    if (isComet > 0.5) {
-      col = vec3(0.82, 0.93, 1.0);
-      size = 2.6;
-    } else if (hasSpectra > 0.5) {
-      col = vec3(1.0, 0.91, 0.74);
+    if (hasSpectra > 0.5) {
+      col = vec3(1.0, 0.90, 0.72);
       size = 1.85;
     } else if (inDr3 < 0.5) {
       col = vec3(0.88, 0.90, 0.96);

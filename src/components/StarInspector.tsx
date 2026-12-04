@@ -260,13 +260,13 @@ export const StarInspector: React.FC<StarInspectorProps> = ({
           ) : (
             <div className="space-y-2.5">
               <p className="text-[12px] text-white/58 leading-relaxed">
-                DR4 将这颗星展开为 <span className="text-white tabular-num">{star.astroTransits} 次过境 / {star.photGObs} 个 CCD 采样</span> 的完整时间序列：
+                DR4 为这颗星记录了 <span className="text-white tabular-num">{star.astroTransits} 次过境 / {star.photGObs} 个 CCD 采样</span>（以下为基于实测参数的历元形态示意）：
               </p>
 
-              {/* Light curve (monochrome precision plot) */}
+              {/* Light curve (monochrome schematic plot) */}
               <div className="rounded-xl bg-white/[0.03] border border-white/8 p-2.5">
                 <div className="flex items-center justify-between text-[11px] text-white/45 mb-1">
-                  <span>历元测光光变曲线</span>
+                  <span>历元光变形态示意</span>
                   <span className="tabular-num">5.5 yr</span>
                 </div>
                 <svg viewBox="0 0 260 64" className="w-full h-[52px]">
