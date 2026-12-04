@@ -188,7 +188,7 @@ export function App() {
 
       {/* Right Floating Single-Star Inspector */}
       {selectedStar && viewMode === 'galaxy' && (
-        <div className="pointer-events-none fixed top-[68px] right-3 z-20">
+        <div className="pointer-events-none fixed top-[116px] sm:top-[68px] right-3 z-20">
           <StarInspector
             star={selectedStar}
             release={release}
@@ -205,7 +205,7 @@ export function App() {
       )}
 
       {/* Bottom Collapsible 400 TB Storage Breakdown & Scale Converter */}
-      <div className="pointer-events-none fixed bottom-3 left-3 right-3 z-20">
+      <div className={`pointer-events-none fixed bottom-3 left-3 right-3 ${drawerOpen ? 'z-30' : 'z-20'}`}>
         <StorageDrawer
           release={release}
           open={drawerOpen}

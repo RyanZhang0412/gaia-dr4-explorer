@@ -119,13 +119,13 @@ export class CosmosScene {
     this.buildGalacticGuides();
     this.buildSolarGuides();
 
-    // Targeting reticle around selected star
-    const reticleGeo = new THREE.RingGeometry(0.95, 1.25, 48);
+    // Sleek precision observatory targeting reticle around selected star
+    const reticleGeo = new THREE.RingGeometry(0.9, 1.02, 64);
     const reticleMat = new THREE.MeshBasicMaterial({
       color: 0x38bdf8,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.85,
       depthTest: false,
     });
     this.reticleMesh = new THREE.Mesh(reticleGeo, reticleMat);
@@ -567,14 +567,16 @@ export class CosmosScene {
     // Smooth DR3 <-> DR4 transition
     this.currentDr4Mix += (this.targetDr4Mix - this.currentDr4Mix) * 0.085;
 
-    // Smooth Galaxy <-> Solar crossfade
+    // Smooth Galaxy <-> Solar crossfade (snap clean below threshold)
     const wantGalaxy = this.targetView === 'galaxy' ? 1.0 : 0.0;
     const wantSolar = this.targetView === 'solar' ? 1.0 : 0.0;
-    this.galaxyAlpha += (wantGalaxy - this.galaxyAlpha) * 0.08;
-    this.solarAlpha += (wantSolar - this.solarAlpha) * 0.08;
+    this.galaxyAlpha += (wantGalaxy - this.galaxyAlpha) * 0.12;
+    this.solarAlpha += (wantSolar - this.solarAlpha) * 0.12;
+    if (Math.abs(this.galaxyAlpha - wantGalaxy) < 0.01) this.galaxyAlpha = wantGalaxy;
+    if (Math.abs(this.solarAlpha - wantSolar) < 0.01) this.solarAlpha = wantSolar;
 
-    this.galaxyGroup.visible = this.galaxyAlpha > 0.015;
-    this.solarGroup.visible = this.solarAlpha > 0.015;
+    this.galaxyGroup.visible = this.galaxyAlpha > 0.02;
+    this.solarGroup.visible = this.solarAlpha > 0.08;
 
     if (this.starMaterial) {
       this.starMaterial.uniforms.uTime.value = elapsed;
@@ -599,11 +601,11 @@ export class CosmosScene {
       }
     }
 
-    // Billboard reticle & scale proportionally to camera distance
+    // Billboard reticle & scale delicately relative to camera distance
     if (this.reticleMesh.visible) {
       this.reticleMesh.quaternion.copy(this.camera.quaternion);
       const distToCam = this.camera.position.distanceTo(this.reticleMesh.position);
-      const s = Math.max(0.45, distToCam * 0.022) * (1.0 + 0.08 * Math.sin(elapsed * 4.5));
+      const s = Math.max(0.28, distToCam * 0.0115) * (1.0 + 0.06 * Math.sin(elapsed * 4.0));
       this.reticleMesh.scale.setScalar(s);
     }
 

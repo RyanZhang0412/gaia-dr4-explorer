@@ -58,7 +58,9 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
   featuredStars,
   onFlyToFeatured,
 }) => {
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(
+    () => typeof window !== 'undefined' ? window.innerWidth >= 1024 : true,
+  );
 
   const renderedStars = meta?.starCount ?? 100_000;
   const renderedAsteroids = meta?.asteroidCount ?? 20_000;
@@ -190,7 +192,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
       </header>
 
       {/* LEFT SIDEBAR: View Switch + Layer Focus + Live DR3/DR4 Counters + Featured DR4 Stars */}
-      <div className="pointer-events-none fixed top-[68px] left-3 bottom-[76px] z-20 flex items-start gap-1.5">
+      <div className="pointer-events-none fixed top-[116px] sm:top-[68px] left-3 bottom-[76px] z-20 flex items-start gap-1.5">
         {sidebarOpen && (
           <aside className="glass-panel pointer-events-auto rounded-2xl w-[288px] max-h-full flex flex-col overflow-hidden">
             <div className="p-3 space-y-3 overflow-y-auto obs-scroll">
@@ -361,9 +363,15 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
                             <span className="font-bold text-white">
                               {release === 'dr4' ? m.dr4Display : m.dr3Display}
                             </span>
-                            <span className="text-[10px] text-sky-400 bg-sky-500/10 px-1 rounded">
-                              {m.multiplier}
-                            </span>
+                            {release === 'dr4' ? (
+                              <span className="text-[10px] text-sky-400 bg-sky-500/10 px-1 rounded">
+                                {m.multiplier}
+                              </span>
+                            ) : (
+                              <span className="text-[10px] text-slate-400 bg-slate-800/80 px-1 rounded">
+                                基准
+                              </span>
+                            )}
                           </div>
                         </div>
                         <div className="mt-1 h-1 rounded-full bg-slate-800 overflow-hidden">
