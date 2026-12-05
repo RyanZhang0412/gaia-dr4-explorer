@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import {
   RELEASE_SUMMARY,
@@ -76,6 +76,16 @@ const LAYER_EDITORIAL: Record<
   },
 };
 
+function formatChineseCount(valWan: number, suffixPlus = false): string {
+  if (valWan >= 10000) {
+    const yi = valWan / 10000;
+    const text = yi >= 10 ? yi.toFixed(1).replace(/\.0$/, '') : yi.toFixed(2).replace(/0$/, '').replace(/\.0$/, '');
+    return `${text} 亿`;
+  }
+  const rounded = valWan >= 100 ? Math.round(valWan) : Number(valWan.toFixed(1));
+  return `${rounded.toLocaleString()} 万${suffixPlus ? '+' : ''}`;
+}
+
 export const HudOverlay: React.FC<HudOverlayProps> = ({
   release,
   onReleaseChange,
@@ -95,39 +105,84 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 }) => {
   const [featuredOpen, setFeaturedOpen] = useState(false);
 
+  // Synchronized numeric roll-up (0 = DR3, 1 = DR4) + ephemeral optical transition cue
+  const [animMix, setAnimMix] = useState<number>(release === 'dr4' ? 1 : 0);
+  const animMixRef = useRef<number>(release === 'dr4' ? 1 : 0);
+  const prevReleaseRef = useRef<ReleaseVersion>(release);
+  const [pulseState, setPulseState] = useState<{ key: number; dir: 'expand' | 'collapse' } | null>(null);
+
+  useEffect(() => {
+    if (prevReleaseRef.current === release) return;
+    prevReleaseRef.current = release;
+
+    const target = release === 'dr4' ? 1 : 0;
+    const startVal = animMixRef.current;
+    const duration = release === 'dr4' ? 1180 : 760;
+    const t0 = performance.now();
+    const dir: 'expand' | 'collapse' = release === 'dr4' ? 'expand' : 'collapse';
+    setPulseState({ key: t0, dir });
+
+    let raf = 0;
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - t0) / duration);
+      const ease = 1 - Math.pow(1 - p, 3);
+      const next = startVal + (target - startVal) * ease;
+      animMixRef.current = next;
+      setAnimMix(next);
+      if (p < 1) {
+        raf = requestAnimationFrame(tick);
+      }
+    };
+    raf = requestAnimationFrame(tick);
+
+    const clearTimer = window.setTimeout(() => {
+      setPulseState((cur) => (cur?.key === t0 ? null : cur));
+    }, release === 'dr4' ? 1420 : 950);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      window.clearTimeout(clearTimer);
+    };
+  }, [release]);
+
   const renderedStars = meta?.starCount ?? 100_191;
   const renderedAsteroids = meta?.asteroidCount ?? 20_000;
 
-  const visibleSampleCount =
+  const isTransitioning = animMix > 0.005 && animMix < 0.995;
+
+  const visibleSampleCount = Math.round(
     viewMode === 'galaxy'
-      ? release === 'dr4'
-        ? renderedStars
-        : Math.round(renderedStars * 0.643)
-      : release === 'dr4'
-        ? renderedAsteroids
-        : Math.round(renderedAsteroids * 0.355);
+      ? renderedStars * (0.643 + (1 - 0.643) * animMix)
+      : renderedAsteroids * (0.355 + (1 - 0.355) * animMix),
+  );
 
   const fullDomainTotal =
     viewMode === 'galaxy'
-      ? release === 'dr4'
-        ? 2_800_000_000
-        : 1_811_709_771
-      : release === 'dr4'
-        ? 434_237
-        : 154_154;
+      ? 1_811_709_771 + (2_800_000_000 - 1_811_709_771) * animMix
+      : 154_154 + (434_237 - 154_154) * animMix;
 
   const samplePct = (visibleSampleCount / fullDomainTotal) * 100;
   const copyMultiplier = Math.round(fullDomainTotal / Math.max(visibleSampleCount, 1));
   const relInfo = RELEASE_SUMMARY[release];
 
+  // Smoothly animated headline & bottom strip numbers
+  const animTotalTB = Math.round(10 + 390 * animMix);
+  const animSourcesYi = 18.1 + (28.0 - 18.1) * animMix;
+  const animVarWan = 1050 + (29000 - 1050) * animMix;
+  const animNssWan = 80 + (2800 - 80) * animMix;
+  const animRvWan = 3300 + (31200 - 3300) * animMix;
+  const animSolarWan = 15.4 + (43.4 - 15.4) * animMix;
+
   const heroHeadline =
     viewMode === 'solar'
-      ? release === 'dr4'
-        ? '43.4 万小天体'
-        : '15.4 万小天体'
-      : release === 'dr4'
-        ? LAYER_EDITORIAL[layerMode].dr4Headline
-        : LAYER_EDITORIAL[layerMode].dr3Headline;
+      ? `${animSolarWan.toFixed(1)} 万小天体`
+      : layerMode === 'all'
+        ? `${isTransitioning ? animSourcesYi.toFixed(1) : release === 'dr4' ? '28' : '18.1'} 亿天体`
+        : layerMode === 'variable'
+          ? `${formatChineseCount(animVarWan)}变星`
+          : layerMode === 'nss'
+            ? `${formatChineseCount(animNssWan, animMix > 0.92)} 系统`
+            : `${formatChineseCount(animRvWan)}恒星`;
 
   const heroDescription =
     viewMode === 'solar'
@@ -146,6 +201,41 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
       <div className="pointer-events-none fixed top-0 left-0 right-0 h-28 scrim-top z-10" />
       <div className="pointer-events-none fixed top-0 bottom-0 left-0 w-[560px] max-w-[90vw] scrim-left z-10" />
       <div className="pointer-events-none fixed bottom-0 left-0 right-0 h-32 scrim-bottom z-10" />
+
+      {/* Ephemeral Optical Transition Overlay (only renders ~1.3s when switching DR3 <-> DR4) */}
+      {pulseState && (
+        <div
+          key={pulseState.key}
+          className="pointer-events-none fixed inset-0 z-[25] overflow-hidden flex items-center justify-center"
+        >
+          {/* Soft center radial starlight wash */}
+          {pulseState.dir === 'expand' && (
+            <div
+              className="w-[62vw] h-[62vw] rounded-full animate-ms-wash"
+              style={{
+                background:
+                  'radial-gradient(circle, rgba(255,255,255,0.22) 0%, rgba(220,235,255,0.08) 38%, rgba(0,0,0,0) 70%)',
+              }}
+            />
+          )}
+
+          {/* Razor-thin optical horizon flare line */}
+          <div
+            className="fixed left-0 right-0 top-[72px] h-px animate-ms-horizon"
+            style={{
+              background:
+                'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.75) 50%, rgba(255,255,255,0) 100%)',
+            }}
+          />
+
+          {/* Quiet centered monochrome telemetry whisper */}
+          <div className="fixed top-[88px] left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full border border-white/18 bg-black/65 backdrop-blur-md text-[11px] uppercase text-white/90 tabular-num whitespace-nowrap animate-ms-cue">
+            {pulseState.dir === 'expand'
+              ? 'GAIA DR4 · 10 TB → 400 TB · ×40 EXPANSION'
+              : 'GAIA DR3 · 2022 BASELINE · 10 TB'}
+          </div>
+        </div>
+      )}
 
       {/* TOP NAVIGATION — Moonshot AI style: 72px transparent bar, flat unboxed text links, hairline controls */}
       <header className="pointer-events-none fixed top-0 left-0 right-0 h-[72px] px-6 sm:px-10 lg:px-14 z-30 flex items-center justify-between gap-4">
@@ -348,7 +438,12 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             ESA {relInfo.name} · {relInfo.date} · {relInfo.baselineLabel}
           </div>
 
-          <h1 className="text-[40px] sm:text-[54px] font-light tracking-[-0.035em] leading-[1.06] text-white tabular-num">
+          <h1
+            key={pulseState?.dir === 'expand' ? pulseState.key : 'steady'}
+            className={`text-[40px] sm:text-[54px] font-light tracking-[-0.035em] leading-[1.06] text-white tabular-num ${
+              pulseState?.dir === 'expand' ? 'animate-ms-headline-surge' : ''
+            }`}
+          >
             {heroHeadline}
           </h1>
 
@@ -423,8 +518,8 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           >
             <div className="text-[11px] text-white/40 group-hover:text-white/65 transition">数据总量</div>
             <div className="text-[16px] sm:text-[18px] font-light text-white tabular-num mt-0.5 flex items-baseline gap-1.5">
-              <span>{release === 'dr4' ? '400 TB' : '10 TB'}</span>
-              {release === 'dr4' && <span className="text-[11px] text-white/40">40×</span>}
+              <span>{animTotalTB} TB</span>
+              {animMix > 0.5 && <span className="text-[11px] text-white/40">40×</span>}
             </div>
           </button>
 
@@ -450,8 +545,8 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           >
             <div className="text-[11px] text-white/40 group-hover:text-white/65 transition">确认变星</div>
             <div className="text-[16px] sm:text-[18px] font-light text-white tabular-num mt-0.5 flex items-baseline gap-1.5">
-              <span>{release === 'dr4' ? '2.9 亿' : '1,050 万'}</span>
-              {release === 'dr4' && <span className="text-[11px] text-white/40">27.6×</span>}
+              <span>{formatChineseCount(animVarWan)}</span>
+              {animMix > 0.5 && <span className="text-[11px] text-white/40">27.6×</span>}
             </div>
           </button>
 
@@ -465,8 +560,8 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           >
             <div className="text-[11px] text-white/40 group-hover:text-white/65 transition">双星与多星</div>
             <div className="text-[16px] sm:text-[18px] font-light text-white tabular-num mt-0.5 flex items-baseline gap-1.5">
-              <span>{release === 'dr4' ? '2,800 万+' : '80 万'}</span>
-              {release === 'dr4' && <span className="text-[11px] text-white/40">35×</span>}
+              <span>{formatChineseCount(animNssWan, animMix > 0.92)}</span>
+              {animMix > 0.5 && <span className="text-[11px] text-white/40">35×</span>}
             </div>
           </button>
 
@@ -477,8 +572,8 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
           >
             <div className="text-[11px] text-white/40 group-hover:text-white/65 transition">太阳系小行星</div>
             <div className="text-[16px] sm:text-[18px] font-light text-white tabular-num mt-0.5 flex items-baseline gap-1.5">
-              <span>{release === 'dr4' ? '43.4 万' : '15.4 万'}</span>
-              {release === 'dr4' && <span className="text-[11px] text-white/40">2.8×</span>}
+              <span>{animSolarWan.toFixed(1)} 万</span>
+              {animMix > 0.5 && <span className="text-[11px] text-white/40">2.8×</span>}
             </div>
           </button>
         </div>

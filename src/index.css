@@ -98,3 +98,87 @@
 .ms-scroll::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.32);
 }
+
+/* Ephemeral Moonshot-style optical horizon flash on DR3 <-> DR4 transition */
+@keyframes msHorizonExpand {
+  0% {
+    opacity: 0;
+    transform: scaleX(0.06);
+  }
+  18% {
+    opacity: 0.9;
+  }
+  58% {
+    opacity: 0.32;
+    transform: scaleX(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scaleX(1.06);
+  }
+}
+
+@keyframes msRadialWash {
+  0% {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+  22% {
+    opacity: 0.24;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.65);
+  }
+}
+
+@keyframes msCueWhisper {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+    letter-spacing: 0.24em;
+  }
+  18% {
+    opacity: 1;
+    transform: translateY(0);
+    letter-spacing: 0.14em;
+  }
+  74% {
+    opacity: 0.9;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-4px);
+    letter-spacing: 0.12em;
+  }
+}
+
+@keyframes msHeadlineSurge {
+  0% {
+    text-shadow: 0 0 0 rgba(255, 255, 255, 0);
+  }
+  28% {
+    text-shadow: 0 0 36px rgba(255, 255, 255, 0.52);
+  }
+  100% {
+    text-shadow: 0 0 0 rgba(255, 255, 255, 0);
+  }
+}
+
+.animate-ms-horizon {
+  animation: msHorizonExpand 1.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-ms-wash {
+  animation: msRadialWash 1.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-ms-cue {
+  animation: msCueWhisper 1.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-ms-headline-surge {
+  animation: msHeadlineSurge 1.15s ease-out forwards;
+}
+
