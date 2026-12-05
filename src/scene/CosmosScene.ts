@@ -10,10 +10,6 @@ import type {
 import {
   ASTEROID_FRAGMENT_SHADER,
   ASTEROID_VERTEX_SHADER,
-  SHOCKWAVE_DISK_FRAGMENT,
-  SHOCKWAVE_DISK_VERTEX,
-  SHOCKWAVE_SPHERE_FRAGMENT,
-  SHOCKWAVE_SPHERE_VERTEX,
   STAR_FRAGMENT_SHADER,
   STAR_VERTEX_SHADER,
 } from './shaders';
@@ -48,12 +44,8 @@ interface CameraTween {
 interface ReleaseWave {
   startTime: number;
   duration: number;
-  dir: 1 | -1; // +1 = DR3->DR4 expand, -1 = DR4->DR3 collapse
+  dir: 1 | -1; // +1 = DR3->DR4 reveal, -1 = DR4->DR3 recede
   maxRadius: number;
-  dollyFactor: number;
-  baseCamOffset: THREE.Vector3;
-  baseTarget: THREE.Vector3;
-  userInterrupted: boolean;
 }
 
 export class CosmosScene {
@@ -69,10 +61,6 @@ export class CosmosScene {
 
   private starMaterial: THREE.ShaderMaterial | null = null;
   private asteroidMaterial: THREE.ShaderMaterial | null = null;
-  private shockwaveDiskMat: THREE.ShaderMaterial;
-  private shockwaveSphereMat: THREE.ShaderMaterial;
-  private shockwaveDiskMesh: THREE.Mesh;
-  private shockwaveSphereMesh: THREE.Mesh;
   private reticleMesh: THREE.Mesh;
 
   private starRaw: Float32Array | null = null;
@@ -84,7 +72,6 @@ export class CosmosScene {
   private targetDr4Mix = 1.0;
   private currentDr4Mix = 1.0;
   private releaseWave: ReleaseWave | null = null;
-  private baseFov = 48;
   private targetView: ViewMode = 'galaxy';
   private galaxyAlpha = 1.0;
   private solarAlpha = 0.0;
@@ -154,44 +141,6 @@ export class CosmosScene {
     this.reticleMesh.visible = false;
     this.reticleMesh.renderOrder = 20;
     this.galaxyGroup.add(this.reticleMesh);
-
-    // 3D Optical Shockwave (equatorial luminous wavefront + fresnel spherical shell)
-    const diskGeo = new THREE.PlaneGeometry(380, 380);
-    this.shockwaveDiskMat = new THREE.ShaderMaterial({
-      vertexShader: SHOCKWAVE_DISK_VERTEX,
-      fragmentShader: SHOCKWAVE_DISK_FRAGMENT,
-      uniforms: {
-        uRadius: { value: 0 },
-        uStrength: { value: 0 },
-        uDir: { value: 1 },
-      },
-      transparent: true,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      blending: THREE.AdditiveBlending,
-    });
-    this.shockwaveDiskMesh = new THREE.Mesh(diskGeo, this.shockwaveDiskMat);
-    this.shockwaveDiskMesh.rotation.x = -Math.PI / 2;
-    this.shockwaveDiskMesh.visible = false;
-    this.shockwaveDiskMesh.renderOrder = 15;
-    this.scene.add(this.shockwaveDiskMesh);
-
-    const sphereGeo = new THREE.SphereGeometry(1, 48, 32);
-    this.shockwaveSphereMat = new THREE.ShaderMaterial({
-      vertexShader: SHOCKWAVE_SPHERE_VERTEX,
-      fragmentShader: SHOCKWAVE_SPHERE_FRAGMENT,
-      uniforms: {
-        uStrength: { value: 0 },
-      },
-      transparent: true,
-      depthWrite: false,
-      side: THREE.FrontSide,
-      blending: THREE.AdditiveBlending,
-    });
-    this.shockwaveSphereMesh = new THREE.Mesh(sphereGeo, this.shockwaveSphereMat);
-    this.shockwaveSphereMesh.visible = false;
-    this.shockwaveSphereMesh.renderOrder = 14;
-    this.scene.add(this.shockwaveSphereMesh);
 
     this.bindEvents();
     this.animate();
@@ -429,17 +378,13 @@ export class CosmosScene {
     this.targetDr4Mix = release === 'dr4' ? 1.0 : 0.0;
 
     const isExpanding = release === 'dr4';
-    const maxRadius = this.targetView === 'solar' ? 96.0 : 178.0;
+    const maxRadius = this.targetView === 'solar' ? 105.0 : 195.0;
 
     this.releaseWave = {
       startTime: this.clock.getElapsedTime(),
-      duration: isExpanding ? 1.32 : 0.86,
+      duration: isExpanding ? 0.92 : 0.62,
       dir: isExpanding ? 1 : -1,
       maxRadius,
-      dollyFactor: isExpanding ? 1.065 : 0.96,
-      baseCamOffset: this.camera.position.clone().sub(this.controls.target),
-      baseTarget: this.controls.target.clone(),
-      userInterrupted: false,
     };
   }
 
@@ -633,9 +578,6 @@ export class CosmosScene {
   private handlePointerDown = (ev: PointerEvent): void => {
     this.pointerDownPos = { x: ev.clientX, y: ev.clientY };
     this.cameraTween = null;
-    if (this.releaseWave) {
-      this.releaseWave.userInterrupted = true;
-    }
   };
 
   private handlePointerUp = (ev: PointerEvent): void => {
@@ -648,9 +590,6 @@ export class CosmosScene {
 
   private handleWheel = (): void => {
     this.cameraTween = null;
-    if (this.releaseWave) {
-      this.releaseWave.userInterrupted = true;
-    }
   };
 
   private bindEvents(): void {
@@ -666,7 +605,7 @@ export class CosmosScene {
 
     const elapsed = this.clock.getElapsedTime();
 
-    // Orchestrated DR3 <-> DR4 3D optical shockwave + camera breath
+    // Quiet telescope-aperture emergence sweep (no shockwave mesh, no camera warp)
     let waveRadius = 0.0;
     let waveDir = 0.0;
     let waveStrength = 0.0;
@@ -677,59 +616,18 @@ export class CosmosScene {
       if (rawT >= 1.0) {
         this.currentDr4Mix = this.targetDr4Mix;
         this.releaseWave = null;
-        this.shockwaveDiskMesh.visible = false;
-        this.shockwaveSphereMesh.visible = false;
-        if (Math.abs(this.camera.fov - this.baseFov) > 0.01) {
-          this.camera.fov = this.baseFov;
-          this.camera.updateProjectionMatrix();
-        }
-        this.controls.autoRotateSpeed = 0.25;
       } else {
         const t = Math.max(0.0, rawT);
-        // Fast punchy start, majestic ease-out sweep across the cosmos
-        const ease = 1.0 - Math.pow(1.0 - t, 2.75);
-        const minR = -12.0;
+        const ease = 1.0 - Math.pow(1.0 - t, 2.6);
+        const minR = -26.0;
         const maxR = rw.maxRadius;
 
         waveRadius = rw.dir > 0 ? minR + (maxR - minR) * ease : maxR - (maxR - minR) * ease;
         waveDir = rw.dir;
-        // Smooth bell curve intensity — bright ignition sweep, clean dissolve at edge
-        waveStrength = Math.sin(Math.PI * t) * (rw.dir > 0 ? 1.0 : 0.72);
-
-        this.shockwaveDiskMesh.visible = waveStrength > 0.01 && waveRadius > 0.5;
-        this.shockwaveDiskMat.uniforms.uRadius.value = Math.max(0.5, waveRadius);
-        this.shockwaveDiskMat.uniforms.uStrength.value = waveStrength;
-        this.shockwaveDiskMat.uniforms.uDir.value = waveDir;
-
-        const sphereR = Math.max(0.8, waveRadius);
-        this.shockwaveSphereMesh.visible = waveStrength > 0.01 && waveRadius > 0.8;
-        this.shockwaveSphereMesh.scale.setScalar(sphereR);
-        this.shockwaveSphereMat.uniforms.uStrength.value = waveStrength;
-
-        // Cinematic optical FOV breath (non-disorienting gravitational expansion sensation)
-        const fovDelta = (rw.dir > 0 ? 4.4 : -2.2) * Math.pow(Math.sin(Math.PI * t), 1.15);
-        this.camera.fov = this.baseFov + fovDelta;
-        this.camera.updateProjectionMatrix();
-
-        // Subtle momentum surge in auto-rotation
-        this.controls.autoRotateSpeed = 0.25 + (rw.dir > 0 ? 1.15 : 0.5) * Math.sin(Math.PI * t);
-
-        // Gentle radial camera breath (yields immediately if user interacts or camera tweens)
-        if (!rw.userInterrupted && !this.cameraTween) {
-          const breath = Math.sin(Math.PI * t);
-          const scale = 1.0 + (rw.dollyFactor - 1.0) * breath;
-          const curDir = this.camera.position.clone().sub(this.controls.target);
-          const baseLen = rw.baseCamOffset.length();
-          if (curDir.lengthSq() > 0.001 && baseLen > 1.0) {
-            curDir.normalize().multiplyScalar(baseLen * scale);
-            this.camera.position.copy(this.controls.target).add(curDir);
-          }
-        }
+        waveStrength = Math.sin(Math.PI * t);
       }
     } else {
       this.currentDr4Mix += (this.targetDr4Mix - this.currentDr4Mix) * 0.14;
-      this.shockwaveDiskMesh.visible = false;
-      this.shockwaveSphereMesh.visible = false;
     }
 
     // Smooth Galaxy <-> Solar crossfade (snap clean below threshold)

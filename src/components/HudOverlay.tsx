@@ -105,11 +105,10 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 }) => {
   const [featuredOpen, setFeaturedOpen] = useState(false);
 
-  // Synchronized numeric roll-up (0 = DR3, 1 = DR4) + ephemeral optical transition cue
+  // Synchronized numeric roll-up (0 = DR3, 1 = DR4) — silent, zero flash
   const [animMix, setAnimMix] = useState<number>(release === 'dr4' ? 1 : 0);
   const animMixRef = useRef<number>(release === 'dr4' ? 1 : 0);
   const prevReleaseRef = useRef<ReleaseVersion>(release);
-  const [pulseState, setPulseState] = useState<{ key: number; dir: 'expand' | 'collapse' } | null>(null);
 
   useEffect(() => {
     if (prevReleaseRef.current === release) return;
@@ -117,10 +116,8 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
 
     const target = release === 'dr4' ? 1 : 0;
     const startVal = animMixRef.current;
-    const duration = release === 'dr4' ? 1180 : 760;
+    const duration = release === 'dr4' ? 880 : 580;
     const t0 = performance.now();
-    const dir: 'expand' | 'collapse' = release === 'dr4' ? 'expand' : 'collapse';
-    setPulseState({ key: t0, dir });
 
     let raf = 0;
     const tick = (now: number) => {
@@ -135,13 +132,8 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
     };
     raf = requestAnimationFrame(tick);
 
-    const clearTimer = window.setTimeout(() => {
-      setPulseState((cur) => (cur?.key === t0 ? null : cur));
-    }, release === 'dr4' ? 1420 : 950);
-
     return () => {
       cancelAnimationFrame(raf);
-      window.clearTimeout(clearTimer);
     };
   }, [release]);
 
@@ -201,41 +193,6 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
       <div className="pointer-events-none fixed top-0 left-0 right-0 h-28 scrim-top z-10" />
       <div className="pointer-events-none fixed top-0 bottom-0 left-0 w-[560px] max-w-[90vw] scrim-left z-10" />
       <div className="pointer-events-none fixed bottom-0 left-0 right-0 h-32 scrim-bottom z-10" />
-
-      {/* Ephemeral Optical Transition Overlay (only renders ~1.3s when switching DR3 <-> DR4) */}
-      {pulseState && (
-        <div
-          key={pulseState.key}
-          className="pointer-events-none fixed inset-0 z-[25] overflow-hidden flex items-center justify-center"
-        >
-          {/* Soft center radial starlight wash */}
-          {pulseState.dir === 'expand' && (
-            <div
-              className="w-[62vw] h-[62vw] rounded-full animate-ms-wash"
-              style={{
-                background:
-                  'radial-gradient(circle, rgba(255,255,255,0.22) 0%, rgba(220,235,255,0.08) 38%, rgba(0,0,0,0) 70%)',
-              }}
-            />
-          )}
-
-          {/* Razor-thin optical horizon flare line */}
-          <div
-            className="fixed left-0 right-0 top-[72px] h-px animate-ms-horizon"
-            style={{
-              background:
-                'linear-gradient(90deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.75) 50%, rgba(255,255,255,0) 100%)',
-            }}
-          />
-
-          {/* Quiet centered monochrome telemetry whisper */}
-          <div className="fixed top-[88px] left-1/2 -translate-x-1/2 px-4 py-1.5 rounded-full border border-white/18 bg-black/65 backdrop-blur-md text-[11px] uppercase text-white/90 tabular-num whitespace-nowrap animate-ms-cue">
-            {pulseState.dir === 'expand'
-              ? 'GAIA DR4 · 10 TB → 400 TB · ×40 EXPANSION'
-              : 'GAIA DR3 · 2022 BASELINE · 10 TB'}
-          </div>
-        </div>
-      )}
 
       {/* TOP NAVIGATION — Moonshot AI style: 72px transparent bar, flat unboxed text links, hairline controls */}
       <header className="pointer-events-none fixed top-0 left-0 right-0 h-[72px] px-6 sm:px-10 lg:px-14 z-30 flex items-center justify-between gap-4">
@@ -438,12 +395,7 @@ export const HudOverlay: React.FC<HudOverlayProps> = ({
             ESA {relInfo.name} · {relInfo.date} · {relInfo.baselineLabel}
           </div>
 
-          <h1
-            key={pulseState?.dir === 'expand' ? pulseState.key : 'steady'}
-            className={`text-[40px] sm:text-[54px] font-light tracking-[-0.035em] leading-[1.06] text-white tabular-num ${
-              pulseState?.dir === 'expand' ? 'animate-ms-headline-surge' : ''
-            }`}
-          >
+          <h1 className="text-[40px] sm:text-[54px] font-light tracking-[-0.035em] leading-[1.06] text-white tabular-num">
             {heroHeadline}
           </h1>
 
